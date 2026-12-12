@@ -5,8 +5,7 @@ ARG GIT_SHA=unknown
 
 FROM node:${NODE_VERSION}-bookworm-slim AS build
 
-ENV NODE_OPTIONS=--openssl-legacy-provider \
-    PUPPETEER_SKIP_DOWNLOAD=1 \
+ENV PUPPETEER_SKIP_DOWNLOAD=1 \
     PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=1 \
     ELECTRON_SKIP_BINARY_DOWNLOAD=1 \
     npm_config_audit=false \

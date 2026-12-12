@@ -2,12 +2,5 @@ node_modules
 dist
 tmp
 .git
-.github
-docs
-img
-graphics
-desktop
-test
-package
 *.log
 .DS_Store
