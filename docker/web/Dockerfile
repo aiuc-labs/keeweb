@@ -24,7 +24,7 @@ RUN git config --system url."https://github.com/".insteadOf "ssh://git@github.co
 WORKDIR /src
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=optional
+RUN npm ci --omit=optional --ignore-scripts
 
 COPY . .
 RUN npx grunt

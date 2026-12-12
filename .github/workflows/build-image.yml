@@ -34,7 +34,7 @@ jobs:
       - name: Preflight npm ci
         run: |
           set +e
-          npm ci --omit=optional --no-audit --no-fund > /tmp/npm-preflight.log 2>&1
+          npm ci --omit=optional --ignore-scripts --no-audit --no-fund > /tmp/npm-preflight.log 2>&1
           rc=$?
           if [ $rc -ne 0 ]; then
             msg=$(grep -a -E "npm (ERR|error)" /tmp/npm-preflight.log | grep -v -E "^npm (ERR|error)! npm (ERR|error)" | head -n 40 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
