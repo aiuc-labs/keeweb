@@ -28,8 +28,9 @@ RUN npm ci --omit=optional --ignore-scripts
 
 COPY . .
 # 只跑构建任务链，跳过 eslint：1.19.0 的 lint 配置引用了缺失的 prettier 配置，
-# 与镜像产物无关，lint 交给 CI 单独把关
-RUN npx grunt clean copy:html copy:icons copy:wallpapers copy:manifest htmlinkrel:images webpack:app inline htmlinkrel:assets htmlmin csp-hashes copy:content-dist string-replace:service-worker string-replace:update-manifest copy:dist-icons copy:dist-wallpapers copy:dist-manifest
+# 与镜像产物无关，lint 交给 CI 单独把关。
+# --force：容器内没有 .git 元数据，grunt 取 commit sha 会告警并中止，该告警不影响产物。
+RUN npx grunt --force clean copy:html copy:icons copy:wallpapers copy:manifest htmlinkrel:images webpack:app inline htmlinkrel:assets htmlmin csp-hashes copy:content-dist string-replace:service-worker string-replace:update-manifest copy:dist-icons copy:dist-wallpapers copy:dist-manifest
 
 
 FROM nginx:1.27-alpine
