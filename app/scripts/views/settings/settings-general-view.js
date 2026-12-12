@@ -26,6 +26,10 @@ class SettingsGeneralView extends View {
 
     events = {
         'click .settings__general-theme': 'changeTheme',
+        'change .settings__general-backgroundState': 'changeBackgroundState',
+        'change .settings__general-background-opacity-light': 'changeWallpaperOpacityLight',
+        'change .settings__general-background-opacity-dark': 'changeWallpaperOpacityDark',
+        'click .settings__general-background-url-save-btn': 'changeBackgroundUrl',
         'click .settings__general-auto-switch-theme': 'changeAuthSwitchTheme',
         'change .settings__general-locale': 'changeLocale',
         'change .settings__general-font-size': 'changeFontSize',
@@ -38,6 +42,7 @@ class SettingsGeneralView extends View {
         'change .settings__general-remember-key-files': 'changeRememberKeyFiles',
         'change .settings__general-minimize': 'changeMinimize',
         'change .settings__general-minimize-on-field-copy': 'changeMinimizeOnFieldCopy',
+        'change .settings__general-security-password-reveal': 'changeRevealPassword',
         'change .settings__general-audit-passwords': 'changeAuditPasswords',
         'change .settings__general-audit-password-entropy': 'changeAuditPasswordEntropy',
         'change .settings__general-exclude-pins-from-audit': 'changeExcludePinsFromAudit',
@@ -63,6 +68,7 @@ class SettingsGeneralView extends View {
         'click .settings__general-restart-btn': 'installUpdateAndRestart',
         'click .settings__general-download-update-btn': 'downloadUpdate',
         'click .settings__general-update-found-btn': 'installFoundUpdate',
+        'change .settings__general-enable-full-path-storage': 'changeEnableFullPathStorage',
         'change .settings__general-disable-offline-storage': 'changeDisableOfflineStorage',
         'change .settings__general-short-lived-storage-token': 'changeShortLivedStorageToken',
         'change .settings__general-prv-check': 'changeStorageEnabled',
@@ -88,6 +94,12 @@ class SettingsGeneralView extends View {
 
         super.render({
             themes: this.getAllThemes(),
+            desktop: Features.isDesktop,
+            backgroundState: AppSettingsModel.backgroundState,
+            backgroundId: AppSettingsModel.backgroundId,
+            backgroundUrl: AppSettingsModel.backgroundUrl,
+            backgroundOpacityLight: AppSettingsModel.backgroundOpacityLight,
+            backgroundOpacityDark: AppSettingsModel.backgroundOpacityDark,
             autoSwitchTheme: AppSettingsModel.autoSwitchTheme,
             activeTheme: SettingsManager.activeTheme,
             locales: SettingsManager.allLocales,
@@ -110,6 +122,7 @@ class SettingsGeneralView extends View {
             canDetectMinimize: !!Launcher,
             canDetectOsSleep: Launcher && Launcher.canDetectOsSleep(),
             canAutoType: AutoType.enabled,
+            revealPassword: AppSettingsModel.revealPassword,
             auditPasswords: AppSettingsModel.auditPasswords,
             auditPasswordEntropy: AppSettingsModel.auditPasswordEntropy,
             excludePinsFromAudit: AppSettingsModel.excludePinsFromAudit,
@@ -147,6 +160,7 @@ class SettingsGeneralView extends View {
             hasDeviceOwnerAuth: Features.isDesktop && Features.isMac,
             deviceOwnerAuth: AppSettingsModel.deviceOwnerAuth,
             deviceOwnerAuthTimeout: AppSettingsModel.deviceOwnerAuthTimeoutMinutes,
+            enableFullPathStorage: AppSettingsModel.enableFullPathStorage,
             disableOfflineStorage: AppSettingsModel.disableOfflineStorage,
             shortLivedStorageToken: AppSettingsModel.shortLivedStorageToken
         });
@@ -172,6 +186,7 @@ class SettingsGeneralView extends View {
         switch (UpdateModel.status) {
             case 'checking':
                 return Locale.setGenUpdateChecking + '...';
+
             case 'error': {
                 let errMsg = Locale.setGenErrorChecking;
                 if (UpdateModel.lastError) {
@@ -189,6 +204,7 @@ class SettingsGeneralView extends View {
                 }
                 return errMsg;
             }
+
             case 'ok': {
                 let msg =
                     Locale.setGenCheckedAt +
@@ -204,6 +220,7 @@ class SettingsGeneralView extends View {
                         ' ' +
                         DateFormat.dStr(UpdateModel.lastVersionReleaseDate);
                 }
+
                 switch (UpdateModel.updateStatus) {
                     case 'downloading':
                         return msg + '. ' + Locale.setGenDownloadingUpdate;
@@ -214,6 +231,7 @@ class SettingsGeneralView extends View {
                 }
                 return msg;
             }
+
             default:
                 return Locale.setGenNeverChecked;
         }
@@ -270,6 +288,84 @@ class SettingsGeneralView extends View {
                 SettingsManager.setTheme(theme);
             }
         }
+    }
+
+    /*
+        Called every time the background dropdown state is changed.
+    */
+
+    changeBackgroundState(e) {
+        const val = e.target.value;
+        if (val === '...') {
+            e.target.value = AppSettingsModel.backgroundState || 'random';
+        } else {
+            AppSettingsModel.backgroundState = val;
+        }
+
+        /*
+            This ensures all aspects are refreshed when the wallpaper is changed.
+        */
+
+        Events.emit('wallpaper-change');
+        this.render();
+    }
+
+    /*
+        Called every time opacity is changed. This setting uses the cached background image / path
+        so that the wallpaper is not changed every time the opacity is changed, if the user has opted
+        for 'random'.
+    */
+
+    changeWallpaperOpacityLight(e) {
+        const val = e.target.value;
+        if (val === '...') {
+            e.target.value = AppSettingsModel.backgroundOpacityLight || '0.8';
+        } else {
+            AppSettingsModel.backgroundOpacityLight = val;
+        }
+
+        Events.emit('wallpaper-opacity');
+        this.render();
+    }
+
+    changeWallpaperOpacityDark(e) {
+        const val = e.target.value;
+        if (val === '...') {
+            e.target.value = AppSettingsModel.backgroundOpacityDark || '0.8';
+        } else {
+            AppSettingsModel.backgroundOpacityDark = val;
+        }
+
+        Events.emit('wallpaper-opacity');
+        this.render();
+    }
+
+    /*
+        Wallpaper URL > Custom
+    */
+
+    changeBackgroundUrl(e) {
+        // eslint-disable-next-line no-unused-vars
+        const savetn = this.$el.find('.settings__general-background-url-save-btn');
+        const urlTextBox = this.$el.find('#settings__general-background-url');
+        const errorBox = this.$el.find('.settings__general-background-save-error');
+
+        errorBox.empty();
+
+        const url = urlTextBox.val().trim();
+        if (!url) {
+            AppSettingsModel.backgroundUrl = null;
+            return;
+        }
+
+        const wallpaperUrl = encodeURI(url)
+            .replace(/[!'()]/g, encodeURI)
+            .replace(/\*/g, '%2A');
+
+        AppSettingsModel.backgroundUrl = wallpaperUrl;
+
+        Events.emit('wallpaper-change');
+        this.render();
     }
 
     changeAuthSwitchTheme(e) {
@@ -351,6 +447,11 @@ class SettingsGeneralView extends View {
     changeMinimizeOnFieldCopy(e) {
         const minimizeOnFieldCopy = e.target.checked || false;
         AppSettingsModel.minimizeOnFieldCopy = minimizeOnFieldCopy;
+    }
+
+    changeRevealPassword(e) {
+        const revealPassword = e.target.checked || false;
+        AppSettingsModel.revealPassword = revealPassword;
     }
 
     changeAuditPasswords(e) {
@@ -490,6 +591,11 @@ class SettingsGeneralView extends View {
         const expand = e.target.checked;
         AppSettingsModel.expandGroups = expand;
         Events.emit('refresh');
+    }
+
+    changeEnableFullPathStorage(e) {
+        const enableFullPathStorage = e.target.checked;
+        AppSettingsModel.enableFullPathStorage = enableFullPathStorage;
     }
 
     changeDisableOfflineStorage(e) {

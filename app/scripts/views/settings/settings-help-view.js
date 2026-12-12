@@ -19,6 +19,12 @@ class SettingsHelpView extends View {
             'Environment: ' +
             (Launcher ? Launcher.name + ' v' + Launcher.version : 'web') +
             '\n' +
+            'GUID: ' +
+            RuntimeInfo.guid +
+            '\n' +
+            'UUID: ' +
+            RuntimeInfo.uuid +
+            '\n' +
             'User-Agent: ' +
             navigator.userAgent;
 
@@ -29,6 +35,8 @@ class SettingsHelpView extends View {
                 encodeURIComponent('# please describe your issue here\n\n' + appInfo),
             desktopLink: Links.Desktop,
             webAppLink: Links.WebApp,
+            packageGithubLink: Links.PackagesGithub,
+            packageDockerhubLink: Links.PackagesDockerhub,
             appInfo
         });
     }

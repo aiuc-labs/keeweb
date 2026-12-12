@@ -48,6 +48,7 @@ class OpenView extends View {
         'keyup .open__pass-input': 'inputKeyup',
         'keypress .open__pass-input': 'inputKeypress',
         'click .open__pass-enter-btn': 'openDb',
+        'click .open__pass-show-btn': 'revealPassword',
         'click .open__settings-key-file': 'openKeyFile',
         'click .open__settings-yubikey': 'selectYubiKeyChalResp',
         'click .open__last-item': 'openLast',
@@ -82,6 +83,7 @@ class OpenView extends View {
             this.passwordInput.reset();
         });
         this.listenTo(Events, 'user-idle', this.userIdle);
+        this.listenTo(Events, 'user-idle-login', this.userIdleLogin);
     }
 
     render() {
@@ -96,6 +98,9 @@ class OpenView extends View {
                     storageProviders.push(prv);
                 }
             });
+        }
+        if (typeof this.model.settings._temp === 'undefined') {
+            this.model.settings._temp = {};
         }
         storageProviders.sort((x, y) => (x.uipos || Infinity) - (y.uipos || Infinity));
         const showMore =
@@ -116,8 +121,14 @@ class OpenView extends View {
         const canUseChalRespYubiKey = hasYubiKeys && this.model.settings.yubiKeyShowChalResp;
 
         super.render({
+            desktop: Features.isDesktop,
             lastOpenFiles: this.getLastOpenFiles(),
             canOpenKeyFromDropbox: !Launcher && Storage.dropbox.enabled,
+            backgroundState: this.model.settings.backgroundState,
+            backgroundId: this.model.settings.backgroundId,
+            backgroundUrl: this.model.settings.backgroundUrl,
+            backgroundOpacityLight: this.model.settings.backgroundOpacityLight,
+            backgroundOpacityDark: this.model.settings.backgroundOpacityDark,
             demoOpened: this.model.settings.demoOpened,
             storageProviders,
             unlockMessageRes: this.model.unlockMessageRes,
@@ -127,13 +138,19 @@ class OpenView extends View {
             canOpenGenerator: this.model.settings.canOpenGenerator,
             canCreate: this.model.settings.canCreate,
             canRemoveLatest: this.model.settings.canRemoveLatest,
+            revealPassword: this.model.settings.revealPassword,
+            enableFullPathStorage: this.model.settings.enableFullPathStorage,
             canOpenYubiKey,
             canUseChalRespYubiKey,
             showMore,
             showLogo
         });
+
         this.inputEl = this.$el.find('.open__pass-input');
-        this.passwordInput.setElement(this.inputEl);
+        this.passwordInput.setElement(
+            this.inputEl,
+            (this.model.settings.revealPassword && true) || false
+        );
     }
 
     resetParams() {
@@ -153,23 +170,25 @@ class OpenView extends View {
     }
 
     windowFocused() {
-        this.inputEl.focus();
+        this.inputEl.trigger('focus');
         this.checkIfEncryptedPasswordDateIsValid();
     }
 
     focusInput(focusOnMobile) {
         if (FocusDetector.hasFocus() && (focusOnMobile || !Features.isMobile)) {
-            this.inputEl.focus();
+            this.inputEl.trigger('focus');
         }
     }
 
+    /*
+        Generate a list of recently opened files at the main screen
+    */
+
     getLastOpenFiles() {
         return this.model.fileInfos.map((fileInfo) => {
-            let icon = 'file-alt';
             const storage = Storage[fileInfo.storage];
-            if (storage && storage.icon) {
-                icon = storage.icon;
-            }
+            const icon = storage && storage.icon ? storage.icon : 'file-lines';
+
             return {
                 id: fileInfo.id,
                 name: fileInfo.name,
@@ -179,11 +198,37 @@ class OpenView extends View {
         });
     }
 
+    /*
+        Return file location
+
+        KeeWeb local / web build cannot get the path of where the original vault came from as
+        Javascript doesn't have access to that info.
+
+        Desktop build (Electron) can get the path to the original vault location.
+    */
+
     getDisplayedPath(fileInfo) {
         const storage = fileInfo.storage;
+
+        /*
+            Gdrive returns an id for the file, not a path, so use the name instead.
+        */
+
+        new Logger('open-view').dev(
+            '<fnc>:getDisplayedPath',
+            '<var>:enableFullPathStorage = ' + this.model.settings.enableFullPathStorage
+        );
+
+        if (this.model.settings.enableFullPathStorage && Features.isDesktop) {
+            return fileInfo.storage === 'gdrive' ? fileInfo.name : fileInfo.path;
+        }
+
         if (storage === 'file' || storage === 'webdav') {
             return fileInfo.path;
+        } else if (storage === 'gdrive') {
+            return fileInfo.name;
         }
+
         return null;
     }
 
@@ -194,7 +239,7 @@ class OpenView extends View {
         Alerts.alert({
             header: Locale.openLocalFile,
             body: Locale.openLocalFileBody,
-            icon: 'file-alt',
+            icon: 'file-lines',
             buttons: [
                 { result: 'skip', title: Locale.openLocalFileDontShow, error: true },
                 { result: 'ok', title: Locale.alertOk }
@@ -213,6 +258,15 @@ class OpenView extends View {
 
     fileSelected(e) {
         const file = e.target.files[0];
+
+        // this will return C:\fakepath\somefile.ext
+        // const value = e.target.value;
+        // console.log(value);
+
+        // this will return an ARRAY of File object
+        // const files = e.target.files;
+        // console.log(files);
+
         if (file) {
             if (this.model.settings.canImportCsv && /\.csv$/.test(file.name)) {
                 Events.emit('import-csv-requested', file);
@@ -433,7 +487,10 @@ class OpenView extends View {
                 }
             });
         } else {
-            fileInput.click();
+            fileInput.trigger('click');
+            fileInput.on('onchange', (file) => {
+                logger.debug('File selected ' + file);
+            });
         }
     }
 
@@ -665,8 +722,37 @@ class OpenView extends View {
         }
     }
 
-    openDb() {
+    revealPassword() {
         if (this.params.id && this.model.files.get(this.params.id)) {
+            this.emit('close');
+            return;
+        }
+        if (this.busy || !this.params.name) {
+            return;
+        }
+
+        /*
+            @ref            https://github.com/keeweb/keeweb/issues/2050
+
+            add ability for users to view the master password. However, this is only available if the user
+            has opted in by enabling the KeeWeb setting. ensures that the password is still processed through SecureInput()
+        */
+
+        this.inputEl = this.$el.find('.open__pass-input');
+
+        this.bRevealPassword = !this.bRevealPassword;
+        this.inputEl.attr('type', (this.bRevealPassword && 'text') || 'password');
+        this.$el
+            .find((this.bRevealPassword && '.fa-eye-slash') || '.fa-eye')
+            .removeClass((this.bRevealPassword && 'fa-eye-slash') || 'fa-eye')
+            .addClass((this.bRevealPassword && 'fa-eye') || 'fa-eye-slash');
+    }
+
+    openDb() {
+        new Logger('open-view').dev('<fnc>:openDb', '<act>:start');
+
+        if (this.params.id && this.model.files.get(this.params.id)) {
+            new Logger('open-view').dev('<fnc>:openDb', '<act>:x1');
             this.emit('close');
             return;
         }
@@ -690,6 +776,7 @@ class OpenView extends View {
 
                     this.params.password = password;
                     this.params.encryptedPassword = this.encryptedPassword;
+                    new Logger('open-view').dev('<fnc>:openDb', '<act>:x2');
                     this.model.openFile(this.params, (err) => this.openDbComplete(err));
                 })
                 .catch((err) => {
@@ -701,17 +788,20 @@ class OpenView extends View {
                         err.maybeTouchIdChanged = true;
                     }
                     logger.error('Error in hardware decryption', err);
+                    new Logger('open-view').dev('<fnc>:openDb', '<act>:x3');
                     this.openDbComplete(err);
                 });
         } else {
             this.params.encryptedPassword = null;
             this.afterPaint(() => {
+                new Logger('open-view').dev('<fnc>:openDb', '<act>:x4');
                 this.model.openFile(this.params, (err) => this.openDbComplete(err));
             });
         }
     }
 
     openDbComplete(err) {
+        new Logger('open-view').dev('<fnc>:openDbComplete', '<act>:start');
         this.busy = false;
         this.$el.toggleClass('open--opening', false);
         const showInputError = err && !err.userCanceled;
@@ -724,7 +814,7 @@ class OpenView extends View {
             if (err.code === 'InvalidKey') {
                 InputFx.shake(this.inputEl);
             } else if (err.userCanceled) {
-                // nothing to do
+                new Logger('open-view').dev('<fnc>:openDbComplete', '<act>:r1');
             } else {
                 if (err.notFound) {
                     err = Locale.openErrorFileNotFound;
@@ -733,6 +823,7 @@ class OpenView extends View {
                 if (err.maybeTouchIdChanged) {
                     alertBody += '\n' + Locale.openErrorDescriptionMaybeTouchIdChanged;
                 }
+                new Logger('open-view').dev('<fnc>:openDbComplete', '<act>:r2');
                 Alerts.error({
                     header: Locale.openError,
                     body: alertBody,
@@ -740,6 +831,7 @@ class OpenView extends View {
                 });
             }
         } else {
+            new Logger('open-view').dev('<fnc>:openDbComplete', '<act>:x1');
             this.emit('close');
         }
     }
@@ -795,10 +887,13 @@ class OpenView extends View {
         if (this.busy) {
             return;
         }
+
         this.closeConfig();
         const icon = this.$el.find('.open__icon-storage[data-storage=' + storage.name + ']');
         this.busy = true;
+
         icon.toggleClass('flip3d', true);
+
         storage.list(config && config.dir, (err, files) => {
             icon.toggleClass('flip3d', false);
             this.busy = false;
@@ -807,6 +902,7 @@ class OpenView extends View {
                 if (err === 'browser-auth-started') {
                     return;
                 }
+
                 if (err.lastIndexOf('OAuth', 0) !== 0 && !Alerts.alertDisplayed) {
                     Alerts.error({
                         header: Locale.openError,
@@ -816,6 +912,7 @@ class OpenView extends View {
                 }
                 return;
             }
+
             if (!files.length) {
                 Alerts.error({
                     header: Locale.openNothingFound,
@@ -831,6 +928,7 @@ class OpenView extends View {
                 }
                 return fileNameComparator(x, y);
             });
+
             if (config && config.dir) {
                 files.unshift({
                     path: config.prevDir,
@@ -838,6 +936,7 @@ class OpenView extends View {
                     dir: true
                 });
             }
+
             const listView = new StorageFileListView({ files });
             listView.on('selected', (file) => {
                 if (file.dir) {
@@ -849,10 +948,11 @@ class OpenView extends View {
                     this.openStorageFile(storage, file);
                 }
             });
+
             Alerts.alert({
                 header: Locale.openSelectFile,
                 body: Locale.openSelectFileBody,
-                icon: storage.icon || 'file-alt',
+                icon: storage.icon || 'file-lines',
                 buttons: [{ result: '', title: Locale.alertCancel }],
                 esc: '',
                 click: '',
@@ -865,6 +965,7 @@ class OpenView extends View {
         if (this.busy) {
             return;
         }
+
         this.params.id = null;
         this.params.storage = storage.name;
         this.params.path = file.path;
@@ -880,9 +981,11 @@ class OpenView extends View {
         if (this.busy) {
             return;
         }
+
         if (this.views.openConfig) {
             this.views.openConfig.remove();
         }
+
         const config = {
             id: storage.name,
             name: Locale[storage.name] || storage.name,
@@ -890,9 +993,11 @@ class OpenView extends View {
             buttons: true,
             ...storage.getOpenConfig()
         };
+
         this.views.openConfig = new OpenConfigView(config, {
             parent: '.open__config-wrap'
         });
+
         this.views.openConfig.on('cancel', this.closeConfig.bind(this));
         this.views.openConfig.on('apply', this.applyConfig.bind(this));
         this.views.openConfig.render();
@@ -905,10 +1010,12 @@ class OpenView extends View {
             this.storageWaitId = null;
             this.busy = false;
         }
+
         if (this.views.openConfig) {
             this.views.openConfig.remove();
             delete this.views.openConfig;
         }
+
         this.$el.find('.open__pass-area').removeClass('hide');
         this.$el.find('.open__config').addClass('hide');
         this.focusInput();
@@ -918,10 +1025,12 @@ class OpenView extends View {
         if (this.busy || !config) {
             return;
         }
+
         this.busy = true;
         this.views.openConfig.setDisabled(true);
         const storage = Storage[config.storage];
         this.storageWaitId = Math.random();
+
         const path = config.path;
         const opts = omit(config, ['path', 'storage']);
         const req = {
@@ -930,6 +1039,7 @@ class OpenView extends View {
             path,
             opts
         };
+
         if (storage.applyConfig) {
             storage.applyConfig(opts, this.storageApplyConfigComplete.bind(this, req));
         } else {
@@ -1006,33 +1116,57 @@ class OpenView extends View {
             this.views.gen.remove();
             return;
         }
+
         const el = this.$el.find('.open__icon-generate');
         const rect = el[0].getBoundingClientRect();
         const pos = {
             left: rect.left,
             top: rect.top
         };
+
         if (Features.isMobile) {
             pos.left = '50vw';
             pos.top = '50vh';
             pos.transform = 'translate(-50%, -50%)';
         }
+
         const generator = new GeneratorView({
             copy: true,
             noTemplateEditor: true,
             pos
         });
+
         generator.render();
         generator.once('remove', () => {
             delete this.views.gen;
         });
+
         this.views.gen = generator;
     }
 
-    userIdle() {
+    /*
+        Clears password input
+    */
+
+    wipePassword() {
         this.inputEl.val('');
         this.passwordInput.reset();
-        this.passwordInput.setElement(this.inputEl);
+        this.passwordInput.setElement(
+            this.inputEl,
+            (this.model.settings.revealPassword && true) || false
+        );
+    }
+
+    userIdle() {
+        this.wipePassword();
+    }
+
+    /*
+        Check 'open vault' screen idle time. wipe any passwords in the textbox after X time of no activity.
+    */
+
+    userIdleLogin() {
+        this.wipePassword();
     }
 
     usbDevicesChanged() {

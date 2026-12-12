@@ -52,7 +52,9 @@ tmp/
 bin/
 *.suo
 dist
+**/dist
 .opt-*
+workspace.xml
 
 # #
 #    Directories potentially created on remote AFP share
@@ -69,7 +71,8 @@ Temporary Items
 # #
 
 .nyc_output
-coverage
+*coverage
+.coverage*
 test/dist
 
 # #
@@ -77,15 +80,29 @@ test/dist
 # #
 
 .dev
-.idea
 .vscode
 .env
 .aetherx
 keys
 
 # #
+#   Intellij
+# #
+
+.idea/
+*.iml
+
+# #
 #   NodeJS
 # #
 
-node_modules/
+**/node_modules/
+npm-debug.log
+.env
+.aws
 
+# #
+#   Distribution
+# #
+
+dist/

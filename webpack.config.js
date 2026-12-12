@@ -2,8 +2,25 @@
 // This config is never used for building. The real thing is in build/webpack.config.js
 
 const path = require('path');
+const webpack = require('webpack');
 
 module.exports = {
+    stats: {
+        builtAt: false,
+        env: false,
+        hash: false,
+        colors: true,
+        modules: true,
+        reasons: true,
+        children: true,
+        warnings: false,
+        errorDetails: false,
+        errorStack: false,
+        errorsCount: false,
+        logging: false, // false, 'none' | 'error' | 'warn' | 'info' | 'log' | 'verbose'
+        loggingTrace: false,
+        loggingDebug: ['sass', 'sass-loader']
+    },
     resolve: {
         modules: [
             path.join(__dirname, 'app/scripts'),
@@ -15,5 +32,6 @@ module.exports = {
             templates: path.join(__dirname, 'app/templates'),
             tests: path.join(__dirname, 'tests')
         }
-    }
+    },
+    plugins: [new webpack.ProvidePlugin({ process: 'process/browser' })]
 };

@@ -17,14 +17,15 @@ class MenuModel extends Model {
         this.allItemsSection = new MenuSectionModel([
             {
                 locTitle: 'menuAllItems',
-                icon: 'th-large',
+                icon: 'table-cells-large',
                 active: true,
                 shortcut: Keys.DOM_VK_A,
                 filterKey: '*'
             }
         ]);
         this.allItemsItem = this.allItemsSection.items[0];
-        this.groupsSection = new GroupsMenuModel();
+        this.allItemsSection.set({ cls: 'all' });
+        this.groupsSection = new GroupsMenuModel('groups');
         this.colorsSection = new MenuSectionModel([
             {
                 locTitle: 'menuColors',
@@ -36,20 +37,23 @@ class MenuModel extends Model {
             }
         ]);
         this.colorsItem = this.colorsSection.items[0];
+        this.colorsSection.set({ cls: 'colors' });
         const defTags = [this._getDefaultTagItem()];
         this.tagsSection = new MenuSectionModel(defTags);
-        this.tagsSection.set({ scrollable: true, drag: true });
+        this.tagsSection.set({ scrollable: true, drag: true, cls: 'tags' });
         this.tagsSection.defaultItems = defTags;
         this.trashSection = new MenuSectionModel([
             {
                 locTitle: 'menuTrash',
-                icon: 'trash-alt',
+                icon: 'trash-can',
                 shortcut: Keys.DOM_VK_D,
                 filterKey: 'trash',
                 filterValue: true,
                 drop: true
             }
         ]);
+        this.trashSection.set({ cls: 'trash' });
+
         Colors.AllColors.forEach((color) => {
             const option = {
                 cls: `fa ${color}-color`,
@@ -58,18 +62,19 @@ class MenuModel extends Model {
             };
             this.colorsSection.items[0].addOption(option);
         });
+
         this.menus.app = new MenuSectionCollection([
             this.allItemsSection,
-            this.colorsSection,
-            this.tagsSection,
             this.groupsSection,
+            this.tagsSection,
+            this.colorsSection,
             this.trashSection
         ]);
 
         this.generalSection = new MenuSectionModel([
             {
                 locTitle: 'menuSetGeneral',
-                icon: 'cog',
+                icon: 'gear',
                 page: 'general',
                 section: 'top',
                 active: true
@@ -85,6 +90,12 @@ class MenuModel extends Model {
                 icon: '0',
                 page: 'general',
                 section: 'function'
+            },
+            {
+                locTitle: 'setGenSecurity',
+                icon: '0',
+                page: 'general',
+                section: 'security'
             },
             {
                 locTitle: 'setGenAudit',

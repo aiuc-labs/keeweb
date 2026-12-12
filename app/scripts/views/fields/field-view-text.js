@@ -24,7 +24,7 @@ class FieldViewText extends FieldView {
             if (value && value.isProtected) {
                 value = value.getText();
             }
-            const converted = MdToHtml.convert(value);
+            const converted = MdToHtml.convert(value, true, false);
             if (converted.html) {
                 return converted.html;
             }
@@ -48,7 +48,7 @@ class FieldViewText extends FieldView {
         this.input
             .attr({ autocomplete: 'off', spellcheck: 'false' })
             .val(text)
-            .focus()[0]
+            .trigger('focus')[0]
             .setSelectionRange(text.length, text.length);
         this.input.bind({
             input: this.fieldValueInput.bind(this),
@@ -99,7 +99,7 @@ class FieldViewText extends FieldView {
     showGeneratorClick(e) {
         e.stopPropagation();
         if (!this.gen) {
-            this.input.focus();
+            this.input.trigger('focus');
         }
     }
 

@@ -1,0 +1,30 @@
+name: keeweb
+
+services:
+  keeweb:
+    image: ghcr.io/aiuc-labs/keeweb:${KEEWEB_TAG:-latest}
+    # 本地自行构建时改用下面两行（去掉上面的 image）：
+    # build:
+    #   context: ../..
+    #   dockerfile: docker/web/Dockerfile
+    container_name: keeweb
+    restart: unless-stopped
+    ports:
+      # 默认只监听本机，由前置 HTTPS 反代对外发布；
+      # 直接暴露到局域网时把 KEEWEB_BIND 改成 0.0.0.0，并务必先解决 TLS。
+      - "${KEEWEB_BIND:-127.0.0.1}:${KEEWEB_PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

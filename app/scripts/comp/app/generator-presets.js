@@ -9,7 +9,8 @@ const GeneratorPresets = {
             length: 16,
             upper: true,
             lower: true,
-            digits: true
+            digits: true,
+            disabledElements: ['separator']
         };
     },
 
@@ -21,7 +22,8 @@ const GeneratorPresets = {
             lower: true,
             special: true,
             brackets: true,
-            ambiguous: true
+            ambiguous: true,
+            spaces: true
         };
     },
 
@@ -33,7 +35,8 @@ const GeneratorPresets = {
                 title: Locale.genPresetPronounceable,
                 length: 10,
                 lower: true,
-                upper: true
+                upper: true,
+                disabledElements: ['separator']
             },
             {
                 name: 'Med',
@@ -44,7 +47,8 @@ const GeneratorPresets = {
                 digits: true,
                 special: true,
                 brackets: true,
-                ambiguous: true
+                ambiguous: true,
+                disabledElements: ['separator']
             },
             {
                 name: 'Long',
@@ -52,27 +56,99 @@ const GeneratorPresets = {
                 length: 32,
                 upper: true,
                 lower: true,
-                digits: true
+                digits: true,
+                disabledElements: ['separator']
             },
-            { name: 'Pin4', title: Locale.genPresetPin4, length: 4, digits: true },
+            {
+                name: 'Passphrase',
+                title: Locale.genPresetPassphrase,
+                length: 4,
+                digits: false,
+                lower: true,
+                spaces: false,
+                separator: true,
+                disabledElements: ['ambiguous', 'brackets', 'spaces']
+            },
+            {
+                name: 'UUID',
+                title: Locale.genPresetUUIDv4,
+                length: 36,
+                digits: true,
+                lower: true,
+                disabledElements: ['ambiguous', 'brackets', 'high', 'special', 'spaces']
+            },
+            {
+                name: 'Pin4',
+                title: Locale.genPresetPin4,
+                length: 4,
+                digits: true,
+                disabledElements: ['separator']
+            },
             {
                 name: 'Mac',
                 title: Locale.genPresetMac,
                 length: 17,
-                include: '0123456789ABCDEF',
-                pattern: 'XX-'
+                include: '0123456789abcdefABCDEF',
+                pattern: 'XX-',
+                upper: true,
+                lower: true,
+                digits: true,
+                disabledElements: [
+                    'brackets',
+                    'spaces',
+                    'special',
+                    'high',
+                    'ambiguous',
+                    'separator'
+                ]
             },
             {
                 name: 'Hash128',
                 title: Locale.genPresetHash128,
                 length: 32,
-                include: '0123456789abcdef'
+                lower: true,
+                include: '0123456789abcdef',
+                disabledElements: [
+                    'digits',
+                    'special',
+                    'brackets',
+                    'high',
+                    'ambiguous',
+                    'spaces',
+                    'separator'
+                ]
             },
             {
                 name: 'Hash256',
                 title: Locale.genPresetHash256,
                 length: 64,
-                include: '0123456789abcdef'
+                lower: true,
+                include: '0123456789abcdef',
+                disabledElements: [
+                    'digits',
+                    'special',
+                    'brackets',
+                    'high',
+                    'ambiguous',
+                    'spaces',
+                    'separator'
+                ]
+            },
+            {
+                name: 'Hash512',
+                title: Locale.genPresetHash512,
+                length: 128,
+                lower: true,
+                include: '0123456789abcdef',
+                disabledElements: [
+                    'digits',
+                    'special',
+                    'brackets',
+                    'high',
+                    'ambiguous',
+                    'spaces',
+                    'separator'
+                ]
             }
         ];
     },
@@ -82,25 +158,30 @@ const GeneratorPresets = {
         presets.forEach((preset) => {
             preset.builtIn = true;
         });
+
         const setting = AppSettingsModel.generatorPresets;
         if (setting) {
             if (setting.user) {
                 presets = presets.concat(setting.user.map((item) => ({ ...item })));
             }
+
             let hasDefault = false;
             presets.forEach((preset) => {
                 if (setting.disabled && setting.disabled[preset.name]) {
                     preset.disabled = true;
                 }
+
                 if (setting.default === preset.name) {
                     hasDefault = true;
                     preset.default = true;
                 }
             });
+
             if (!hasDefault) {
                 presets[0].default = true;
             }
         }
+
         return presets;
     },
 
@@ -109,6 +190,7 @@ const GeneratorPresets = {
         if (!allPresets.length) {
             allPresets.push(this.defaultPreset);
         }
+
         return allPresets;
     },
 
@@ -117,6 +199,7 @@ const GeneratorPresets = {
         if (!setting) {
             setting = { user: [] };
         }
+
         return setting;
     },
 
@@ -155,6 +238,7 @@ const GeneratorPresets = {
                 delete setting.disabled[name];
             }
         }
+
         this.save(setting);
     },
 
@@ -165,6 +249,7 @@ const GeneratorPresets = {
         } else {
             delete setting.default;
         }
+
         this.save(setting);
     },
 
