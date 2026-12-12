@@ -48,6 +48,8 @@ jobs:
           context: .
           file: docker/web/Dockerfile
           platforms: ${{ matrix.platform }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
@@ -70,9 +72,9 @@ jobs:
         if: failure()
         run: |
           set +e
-          docker run --rm -v "$PWD":/src -w /src node:18-bookworm-slim bash -c "apt-get update -qq && apt-get install -y -qq git python3 make g++ ca-certificates >/dev/null 2>&1; npm ci --omit=optional --ignore-scripts --no-audit --no-fund >/dev/null 2>&1; npx grunt --no-color clean copy:html copy:icons copy:wallpapers copy:manifest htmlinkrel:images webpack:app inline htmlinkrel:assets htmlmin csp-hashes copy:content-dist string-replace:service-worker string-replace:update-manifest copy:dist-icons copy:dist-wallpapers copy:dist-manifest" > /tmp/diag.log 2>&1
+          docker run --rm -v "$PWD":/src -w /src node:18-bookworm-slim bash -c "apt-get update -qq && apt-get install -y -qq git python3 make g++ ca-certificates >/dev/null 2>&1; npm ci --omit=optional --ignore-scripts --no-audit --no-fund >/dev/null 2>&1; npx grunt --force --no-color clean copy:html copy:icons copy:wallpapers copy:manifest htmlinkrel:images webpack:app inline htmlinkrel:assets htmlmin csp-hashes copy:content-dist string-replace:service-worker string-replace:update-manifest copy:dist-icons copy:dist-wallpapers copy:dist-manifest" > /tmp/diag.log 2>&1
           echo "exit=$?"
-          msg=$(tail -n 30 /tmp/diag.log | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+          msg=$(grep -a -E "Running |Warning|Error|error" /tmp/diag.log | tail -n 40 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
           echo "::error title=build-diagnose::${msg}"
 
   merge:
