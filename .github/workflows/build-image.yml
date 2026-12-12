@@ -45,7 +45,7 @@ jobs:
       - name: Preflight build
         run: |
           set +e
-          npx grunt --no-color > /tmp/grunt-preflight.log 2>&1
+          npx grunt --no-color clean copy:html copy:icons copy:wallpapers copy:manifest htmlinkrel:images webpack:app inline htmlinkrel:assets htmlmin csp-hashes copy:content-dist string-replace:service-worker string-replace:update-manifest copy:dist-icons copy:dist-wallpapers copy:dist-manifest > /tmp/grunt-preflight.log 2>&1
           rc=$?
           if [ $rc -ne 0 ]; then
             msg=$(tail -n 40 /tmp/grunt-preflight.log | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
