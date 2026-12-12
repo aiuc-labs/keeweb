@@ -10,8 +10,73 @@ concurrency:
   group: build-image-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/web/Dockerfile
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+
+      - name: Export digest
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ strategy.job-index }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Diagnose build on failure
+        if: failure()
+        run: |
+          set +e
+          docker run --rm -v "$PWD":/src -w /src node:18-bookworm-slim bash -c "apt-get update -qq && apt-get install -y -qq git python3 make g++ ca-certificates >/dev/null 2>&1; npm ci --omit=optional --ignore-scripts --no-audit --no-fund >/dev/null 2>&1; npx grunt --no-color clean copy:html copy:icons copy:wallpapers copy:manifest htmlinkrel:images webpack:app inline htmlinkrel:assets htmlmin csp-hashes copy:content-dist string-replace:service-worker string-replace:update-manifest copy:dist-icons copy:dist-wallpapers copy:dist-manifest" > /tmp/diag.log 2>&1
+          echo "exit=$?"
+          msg=$(tail -n 30 /tmp/diag.log | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+          echo "::error title=build-diagnose::${msg}"
+
+  merge:
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -23,38 +88,14 @@ jobs:
       - name: Read app version
         id: ver
         run: |
-          version=$(python3 -c 'import json;print(json.load(open("package.json"))["version"])')
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version=$(python3 -c 'import json;print(json.load(open("package.json"))["version"])')" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      - name: Download digests
+        uses: actions/download-artifact@v4
         with:
-          node-version-file: .nvmrc
-
-      - name: Preflight npm ci
-        run: |
-          set +e
-          npm ci --omit=optional --ignore-scripts --no-audit --no-fund > /tmp/npm-preflight.log 2>&1
-          rc=$?
-          if [ $rc -ne 0 ]; then
-            msg=$(grep -a -E "npm (ERR|error)" /tmp/npm-preflight.log | grep -v -E "^npm (ERR|error)! npm (ERR|error)" | head -n 40 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
-            echo "::error title=npm-ci-failed::${msg}"
-          fi
-          exit $rc
-
-      - name: Preflight build
-        run: |
-          set +e
-          npx grunt --no-color clean copy:html copy:icons copy:wallpapers copy:manifest htmlinkrel:images webpack:app inline htmlinkrel:assets htmlmin csp-hashes copy:content-dist string-replace:service-worker string-replace:update-manifest copy:dist-icons copy:dist-wallpapers copy:dist-manifest > /tmp/grunt-preflight.log 2>&1
-          rc=$?
-          if [ $rc -ne 0 ]; then
-            msg=$(tail -n 40 /tmp/grunt-preflight.log | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
-            echo "::error title=grunt-failed::${msg}"
-          fi
-          exit $rc
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+          path: /tmp/digests
+          pattern: digests-*
+          merge-multiple: true
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v3
@@ -70,7 +111,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ env.IMAGE }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=${{ steps.ver.outputs.version }}-zhcn
@@ -80,14 +121,12 @@ jobs:
             org.opencontainers.image.description=KeeWeb password manager, built from source with Simplified Chinese locale
             org.opencontainers.image.version=${{ steps.ver.outputs.version }}
 
-      - name: Build and push
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/web/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: Create manifest list and push
+        working-directory: /tmp/digests
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf '${{ env.IMAGE }}@sha256:%s ' *)
+
+      - name: Inspect image
+        run: docker buildx imagetools inspect ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
