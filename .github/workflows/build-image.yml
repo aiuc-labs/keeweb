@@ -26,6 +26,22 @@ jobs:
           version=$(python3 -c 'import json;print(json.load(open("package.json"))["version"])')
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Preflight npm ci
+        run: |
+          set +e
+          npm ci --omit=optional --no-audit --no-fund > /tmp/npm-preflight.log 2>&1
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            msg=$(tail -n 20 /tmp/npm-preflight.log | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=npm-ci-failed::${msg}"
+          fi
+          exit $rc
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
 
