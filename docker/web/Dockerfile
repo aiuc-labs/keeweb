@@ -15,6 +15,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
 
+# package-lock.json 中部分依赖写成 git+ssh://git@github.com/...，构建环境没有 SSH 私钥，
+# 统一改写成 HTTPS 后再安装
+RUN git config --system url."https://github.com/".insteadOf "ssh://git@github.com/" \
+    && git config --system --add url."https://github.com/".insteadOf "git@github.com:" \
+    && git config --system --add url."https://github.com/".insteadOf "git+ssh://git@github.com/"
+
 WORKDIR /src
 
 COPY package.json package-lock.json ./
